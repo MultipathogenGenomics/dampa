@@ -238,6 +238,17 @@ def nucleotide_proportions(sequences,propinit):
             proportions[x] = 0.0
     return proportions
 
+def strip_gaps(records):
+    records = list(records)
+    gapped = []
+    for record in records:
+        if "-" in record.seq:
+            record.seq = record.seq.replace("-", "")
+            gapped.append(record.id)
+    if gapped:
+        logger.warning(f"Removed alignment gaps ('-') from {len(gapped)} genomes")
+    return records
+
 def to_dict_remove_dups(sequences):
     records = {}
     identical = 0
@@ -273,7 +284,7 @@ def filter_for_nonstandard_inputs(genomes,outloc,maxnonspandard,filtered,shannon
         tuple: Path to the filtered genomes file and overall nucleotide proportions.
     """
     ingenomes = SeqIO.parse(genomes, "fasta")
-    ingenomes = to_dict_remove_dups(ingenomes)
+    ingenomes = to_dict_remove_dups(strip_gaps(ingenomes))
     outgenomes = []
     excluded = 0
     included = 0
@@ -971,7 +982,7 @@ def mask_fasta(input_fasta, output_fasta, window=120, cutoff=1.6):
         None
     """
     masked_records = []
-    for record in SeqIO.parse(input_fasta, "fasta"):
+    for record in strip_gaps(SeqIO.parse(input_fasta, "fasta")):
         masked_record = softmask_low_complexity(record, window=window, cutoff=cutoff)
         masked_records.append(masked_record)
     SeqIO.write(masked_records, output_fasta, "fasta")
