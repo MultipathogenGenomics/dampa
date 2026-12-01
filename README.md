@@ -87,7 +87,7 @@ dampa design is the core module of dampa used to generate probe sets
 - `--pangraphalpha`: Energy cost for splitting a block during alignment merger. Controls graph fragmentation (default: 0)
 - `--pangraphbeta`: Energy cost for diversity in the alignment. A high value prevents merging of distantly-related sequences in the same block (default: 6.666)
 - `--pangraphlen`: Minimum length of a node to allow in pangenome graph (default: 90)
-- `--pangraphstrict`: enable the -S strict identity option which limits merges to 1/pangraphbeta divergence
+- `--maxdiv`: use an in-development PanGraph build that rejects merges with divergence above 1/pangraphbeta (arm macOS only)
 - `--pangraph`: path to a PanGraph executable to use instead of the bundled one
 - `--pangraphdepth`: Minimum depth of a node to allow in pangenome graph. Nodes with depth below this will be removed from the graph. Set to 0 to not remove any nodes based on depth (default: 0)
 
@@ -134,7 +134,6 @@ A pangraph node of length 110 will be padded with 10 Ts to make it 120bp
 - `--keeplogs`: keep logs containing output from pangraph and probetools
 - `--keeptmp`: keep intermediate files from pangraph and probetools
 - `--version`: print version and exit
-- `--maxdiv`: use new maxdiv pangraph version
 
 ### Evaluate Probes
 

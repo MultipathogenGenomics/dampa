@@ -375,6 +375,10 @@ class RuntimeFormatter(logging.Formatter):
         record.runtime = f"{elapsed_time:.2f}s"  # Add runtime to the record
         return super().format(record)
 
+BUNDLED_PANGRAPH_DIR = "tools/pangraph/v1_1_0/"
+# Build of the unmerged https://github.com/neherlab/pangraph/pull/143, which adds -S
+MAXDIV_PANGRAPH = "tools/pangraph/v1_2_1/pangraph-maxdiv-aarch64-darwin"
+
 def select_pangraph_binary():
     arch = platform.machine().lower()
     system = platform.system().lower()
@@ -561,27 +565,17 @@ def run_pangraph(args,filtinput,outloc):
       # Define the output location for PanGraph files
     pangraph_log = open(outloc + "_pangraph.log", "w")  # Open a log file for PanGraph output
 
-    if args.pangraphstrict:
-        adds= " -S"
+    adds = ""
+    if args.maxdiv:
+        logger.info("--maxdiv uses a PanGraph build (arm macOS version only) which is still in development. Beware this may not work as expected.")
+        pangraphpath = importlib.resources.files("dampa").joinpath(MAXDIV_PANGRAPH)
+        adds = " -S"
+    elif args.pangraph:
+        pangraphpath = args.pangraph
     else:
-        adds = ""
-
-    pangraphversion = "v1_1_0"
-    pangraphvpath = f"tools/pangraph/{pangraphversion}/"
-    if args.maxdiv and platform.system().lower() == "darwin":
-        logger.info("--maxdiv enables strict identity threshold for Pangraph (arm macOS version only) which is still in development. Beware this may not work as expected.")
-        pangraphex = "pangraph-maxdiv-aarch64-darwin"
-        pangraphpath = importlib.resources.files("dampa").joinpath(pangraphvpath+pangraphex)
-        cmd = f"""{pangraphpath} build -s {args.pangraphident} -a {args.pangraphalpha} -b {args.pangraphbeta} -l {args.pangraphlen} -j {args.threads}{adds} {filtinput} > {outloc}.json && {pangraphpath} export gfa --include-sequences -o {outloc}_pangenome.gfa {outloc}.json && {pangraphpath} export block-consensus -o {outloc}_pangenome.fa  {outloc}.json"""
-    elif args.maxdiv and platform.system().lower() != "darwin":
-        logging.error("strict identity threshold only available in arm macOS version of pangraph (change once pangraph main branch updated)")
-    else:
-        if args.pangraph:
-            pangraphpath = args.pangraph
-        else:
-            pangraphex = select_pangraph_binary() # TODO may be issues when conda is installed as x86 but running on arm64
-            pangraphpath = importlib.resources.files("dampa").joinpath(pangraphvpath+pangraphex)
-        cmd = f"""{pangraphpath} build -s {args.pangraphident} -a {args.pangraphalpha} -b {args.pangraphbeta} -l {args.pangraphlen} -j {args.threads} {filtinput} > {outloc}.json && {pangraphpath} export gfa --include-sequences -o {outloc}_pangenome.gfa {outloc}.json && {pangraphpath} export block-consensus -o {outloc}_pangenome.fa  {outloc}.json"""
+        pangraphex = select_pangraph_binary() # TODO may be issues when conda is installed as x86 but running on arm64
+        pangraphpath = importlib.resources.files("dampa").joinpath(BUNDLED_PANGRAPH_DIR + pangraphex)
+    cmd = f"""{pangraphpath} build -s {args.pangraphident} -a {args.pangraphalpha} -b {args.pangraphbeta} -l {args.pangraphlen} -j {args.threads}{adds} {filtinput} > {outloc}.json && {pangraphpath} export gfa --include-sequences -o {outloc}_pangenome.gfa {outloc}.json && {pangraphpath} export block-consensus -o {outloc}_pangenome.fa  {outloc}.json"""
     run_logged(cmd, pangraph_log)
     record_pangraph(args, pangraphpath)
     if os.path.exists(f"{outloc}_pangenome.fa") and os.path.exists(f"{outloc}_pangenome.gfa") and os.path.exists(f"{outloc}.json"):
@@ -1095,7 +1089,8 @@ def get_args():
     pangraphsettings.add_argument("--pangraphalpha", type=float, default=0,help="Energy cost for splitting a block during alignment merger. Controls graph fragmentation")
     pangraphsettings.add_argument("--pangraphbeta", type=float, default=6.666,help="Energy cost for diversity in the alignment. A high value prevents merging of distantly-related sequences in the same block")
     pangraphsettings.add_argument("--pangraphlen", type=int, default=90,help="Minimum length of a node to allow in pangenome graph")
-    pangraphsettings.add_argument("--pangraphstrict", help="enable the -S strict identity option which limits merges to 1/pangraphbeta divergence",action='store_true')
+    pangraphsettings.add_argument("--maxdiv", help="use an in-development PanGraph build that rejects merges with divergence above 1/pangraphbeta (arm macOS only)",action='store_true')
+    pangraphsettings.add_argument("--pangraphstrict", dest="maxdiv", help=argparse.SUPPRESS, action='store_true')
     pangraphsettings.add_argument("--pangraph", type=File, help="path to a PanGraph executable to use instead of the bundled one")
     pangraphsettings.add_argument("--pangraphdepth", type=int, default=0,help="Minimum depth of a node to allow in pangenome graph. Nodes with depth below this will be removed from the graph. Set to 0 to not remove any nodes based on depth")
 
@@ -1177,9 +1172,6 @@ def get_args():
                         help="threshold above which genomes are reported as having too much of their genome not covered by any probes",type=float,default=1)
     additionalsettings.add_argument("--version",
                                     help="print version and exit",
-                                    action='store_true')
-    additionalsettings.add_argument("--maxdiv",
-                                    help="use new maxdiv pangraph version",
                                     action='store_true')
 
     evaluate = subparsers.add_parser("eval", help="Evaluate performance of a probe set against a set of genomes",
@@ -1279,6 +1271,8 @@ def get_args():
             design.error(f"--pangraph {args.pangraph} is not executable")
         if args.pangraph:
             args.pangraph = os.path.abspath(args.pangraph)
+        if args.maxdiv and platform.system().lower() != "darwin":
+            design.error("--maxdiv is only available on arm macOS")
     elif args.command == "targets":
         if not args.graphid:
             args.graphid = args.outputprefix
@@ -1305,7 +1299,7 @@ def reconstruct_arg(args, parser):
     # Function to add args (works for main and subparser)
     def add_args_from_parser(p, ns):
         for action in p._actions:
-            if action.dest in ("help", subparser_action.dest if subparser_action else None):
+            if action.dest in ("help", subparser_action.dest if subparser_action else None) or action.help == argparse.SUPPRESS:
                 continue
             value = getattr(ns, action.dest, None)
             # Include boolean flags if True
