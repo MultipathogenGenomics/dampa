@@ -537,6 +537,16 @@ def remove_belowdepth_nodes(gfa_file, depthcut):
 
 
 
+def record_pangraph(args, pangraphpath):
+    version = subprocess.run([str(pangraphpath), "--version"], capture_output=True, text=True).stdout.strip()
+    argsjson = f"{args.outputfolder}/{args.outputprefix}_arguments.json"
+    with open(argsjson) as f:
+        recorded = json.load(f)
+    recorded["pangraph_path"] = str(pangraphpath)
+    recorded["pangraph_version"] = version
+    with open(argsjson, "w") as f:
+        json.dump(recorded, f, indent=4)
+
 def run_pangraph(args,filtinput,outloc):
     """
     Runs the PanGraph tool to generate a pangenome graph and associated files.
@@ -570,6 +580,7 @@ def run_pangraph(args,filtinput,outloc):
         pangraphpath = importlib.resources.files("dampa").joinpath(pangraphvpath+pangraphex)
         cmd = f"""{pangraphpath} build -s {args.pangraphident} -a {args.pangraphalpha} -b {args.pangraphbeta} -l {args.pangraphlen} -j {args.threads} {filtinput} > {outloc}.json && {pangraphpath} export gfa --include-sequences -o {outloc}_pangenome.gfa {outloc}.json && {pangraphpath} export block-consensus -o {outloc}_pangenome.fa  {outloc}.json"""
     run_logged(cmd, pangraph_log)
+    record_pangraph(args, pangraphpath)
     if os.path.exists(f"{outloc}_pangenome.fa") and os.path.exists(f"{outloc}_pangenome.gfa") and os.path.exists(f"{outloc}.json"):
         logger.info("Pangraph ran successfully")
         if not args.keeplogs:
