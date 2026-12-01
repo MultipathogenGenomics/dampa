@@ -88,6 +88,7 @@ dampa design is the core module of dampa used to generate probe sets
 - `--pangraphbeta`: Energy cost for diversity in the alignment. A high value prevents merging of distantly-related sequences in the same block (default: 6.666)
 - `--pangraphlen`: Minimum length of a node to allow in pangenome graph (default: 90)
 - `--pangraphstrict`: enable the -S strict identity option which limits merges to 1/pangraphbeta divergence
+- `--pangraph`: path to a PanGraph executable to use instead of the bundled one
 - `--pangraphdepth`: Minimum depth of a node to allow in pangenome graph. Nodes with depth below this will be removed from the graph. Set to 0 to not remove any nodes based on depth (default: 0)
 
 #### Probetools settings - these modify the settings for probetools which is used to fill in gaps of genome coverage after pangenome probe design

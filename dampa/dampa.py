@@ -576,8 +576,11 @@ def run_pangraph(args,filtinput,outloc):
     elif args.maxdiv and platform.system().lower() != "darwin":
         logging.error("strict identity threshold only available in arm macOS version of pangraph (change once pangraph main branch updated)")
     else:
-        pangraphex = select_pangraph_binary() # TODO may be issues when conda is installed as x86 but running on arm64
-        pangraphpath = importlib.resources.files("dampa").joinpath(pangraphvpath+pangraphex)
+        if args.pangraph:
+            pangraphpath = args.pangraph
+        else:
+            pangraphex = select_pangraph_binary() # TODO may be issues when conda is installed as x86 but running on arm64
+            pangraphpath = importlib.resources.files("dampa").joinpath(pangraphvpath+pangraphex)
         cmd = f"""{pangraphpath} build -s {args.pangraphident} -a {args.pangraphalpha} -b {args.pangraphbeta} -l {args.pangraphlen} -j {args.threads} {filtinput} > {outloc}.json && {pangraphpath} export gfa --include-sequences -o {outloc}_pangenome.gfa {outloc}.json && {pangraphpath} export block-consensus -o {outloc}_pangenome.fa  {outloc}.json"""
     run_logged(cmd, pangraph_log)
     record_pangraph(args, pangraphpath)
@@ -1093,6 +1096,7 @@ def get_args():
     pangraphsettings.add_argument("--pangraphbeta", type=float, default=6.666,help="Energy cost for diversity in the alignment. A high value prevents merging of distantly-related sequences in the same block")
     pangraphsettings.add_argument("--pangraphlen", type=int, default=90,help="Minimum length of a node to allow in pangenome graph")
     pangraphsettings.add_argument("--pangraphstrict", help="enable the -S strict identity option which limits merges to 1/pangraphbeta divergence",action='store_true')
+    pangraphsettings.add_argument("--pangraph", type=File, help="path to a PanGraph executable to use instead of the bundled one")
     pangraphsettings.add_argument("--pangraphdepth", type=int, default=0,help="Minimum depth of a node to allow in pangenome graph. Nodes with depth below this will be removed from the graph. Set to 0 to not remove any nodes based on depth")
 
 
@@ -1269,6 +1273,12 @@ def get_args():
     if args.command == "design":
         if not args.graphid and args.generate_targets:
             args.graphid = args.outputprefix
+        if args.pangraph and args.maxdiv:
+            design.error("--maxdiv cannot be used with --pangraph")
+        if args.pangraph and not os.access(args.pangraph, os.X_OK):
+            design.error(f"--pangraph {args.pangraph} is not executable")
+        if args.pangraph:
+            args.pangraph = os.path.abspath(args.pangraph)
     elif args.command == "targets":
         if not args.graphid:
             args.graphid = args.outputprefix
