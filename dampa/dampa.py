@@ -260,14 +260,27 @@ def _softmask_worker(args):
     record, probelen, shannonthresh = args
     return softmask_low_complexity(record, window=probelen, cutoff=shannonthresh)
 
-def filter_for_nonstandard_inputs(genomes,outloc,maxnonspandard,filtered,shannonthresh,probelen,threads):
+VALID_BASES = set("ACGTRYSWKMBDHVN")
+
+def reject_invalid_bases(records):
+    invalid = {}
+    for record in records:
+        chars = set(str(record.seq).upper()) - VALID_BASES
+        if chars:
+            invalid[record.id] = "".join(sorted(chars))
+    if invalid:
+        examples = ", ".join(f"{i} ({c})" for i, c in list(invalid.items())[:5])
+        logger.error(f"{len(invalid)} genomes contain characters that are not IUPAC nucleotide codes, e.g. {examples}. Fix or remove these genomes.")
+        sys.exit(1)
+
+def filter_for_nonstandard_inputs(genomes,outloc,maxambigprop,filtered,shannonthresh,probelen,threads):
     """
-    Filters out genomes with a high proportion of non-standard nucleotides.
+    Filters out genomes with a high proportion of ambiguous nucleotides (IUPAC codes other than N).
     Also trims genomes for trailing As or Ns, and removes genomes with excess Ns or too short sequences.
     Args:
         genomes (str): Path to the input genomes FASTA file.
         outloc (str): output path and prefix.
-        maxnonspandard (float): Maximum allowed proportion of non-standard nucleotides.
+        maxambigprop (float): Maximum allowed proportion of ambiguous nucleotides.
 
     Returns:
         tuple: Path to the filtered genomes file and overall nucleotide proportions.
@@ -279,6 +292,7 @@ def filter_for_nonstandard_inputs(genomes,outloc,maxnonspandard,filtered,shannon
     included = 0
     allowed = ["N", "A", "C", "G", "T", "n", "a", "c", "g", "t"]
     propinit = {x:0 for x in allowed}
+    reject_invalid_bases(ingenomes.values())
     overallprops = nucleotide_proportions(ingenomes,propinit)
     added = []
     descriptions = {}
@@ -288,7 +302,7 @@ def filter_for_nonstandard_inputs(genomes,outloc,maxnonspandard,filtered,shannon
         props = nucleotide_proportions({id:i},propinit)
         allowed = ["N","A","C","G","T","n","a","c","g","t"]
         nonallowed = [x for x in i.seq if x not in allowed]
-        propnonstandard = sum([props[x] for x in props if x not in allowed])
+        propambig = sum([props[x] for x in props if x not in allowed])
         propn = sum([props[x] for x in props if x in ["n","N"]])
         i.id = i.id.split(" ")[0]
         descriptions[i.id] = str(i.description)
@@ -299,9 +313,9 @@ def filter_for_nonstandard_inputs(genomes,outloc,maxnonspandard,filtered,shannon
             excluded += 1
             newrow = {"genome id": i.id, "genome description": i.description, "filter reason": "excess N", "Genome length": seqlen,"nonstandard proportion":propn}
             new_df = pd.DataFrame([newrow])
-        elif float(propnonstandard) >= float(maxnonspandard) and i.id not in added:
+        elif float(propambig) >= float(maxambigprop) and i.id not in added:
             excluded += 1
-            newrow = {"genome id": i.id, "genome description": i.description, "filter reason": "excess non-standard", "Genome length": seqlen,"nonstandard proportion":propnonstandard}
+            newrow = {"genome id": i.id, "genome description": i.description, "filter reason": "excess ambiguous", "Genome length": seqlen,"nonstandard proportion":propambig}
             new_df = pd.DataFrame([newrow])
         elif seqlen < 100:
             excluded += 1
@@ -974,6 +988,7 @@ def mask_fasta(input_fasta, output_fasta, window=120, cutoff=1.6):
     for record in SeqIO.parse(input_fasta, "fasta"):
         masked_record = softmask_low_complexity(record, window=window, cutoff=cutoff)
         masked_records.append(masked_record)
+    reject_invalid_bases(masked_records)
     SeqIO.write(masked_records, output_fasta, "fasta")
     logger.info(f"Masked low-complexity regions in input genomes")
 
@@ -1062,8 +1077,8 @@ def get_args():
                         help="path to output folder",default=f"{cwd}/")
     design_inputs.add_argument("-p", "--outputprefix", default="probebench_run",
                         help="prefix for all output files and folders")
-    design_inputs.add_argument("--maxnonspandard",
-                        help="maximum proportion of genome that can be non ATGC (0-1)",type=float,default=0.01)
+    design_inputs.add_argument("--maxambigprop",
+                        help="maximum proportion of genome that can be ambiguous IUPAC codes other than N (0-1)",type=float,default=0.01)
 
     general = design.add_argument_group("General settings")
 
@@ -1341,7 +1356,7 @@ def main():
 
         filtered = pd.DataFrame(columns=["genome id","genome description","filter reason","Genome length","nonstandard proportion"])
 
-        filtered_input,overallprops,included,filtered,descriptions = filter_for_nonstandard_inputs(args.input, outloc,args.maxnonspandard,filtered,args.shannonthresh,args.probelen,args.threads)
+        filtered_input,overallprops,included,filtered,descriptions = filter_for_nonstandard_inputs(args.input, outloc,args.maxambigprop,filtered,args.shannonthresh,args.probelen,args.threads)
         rminp = False
         altprobes = 0
         if args.remove_outliers:
