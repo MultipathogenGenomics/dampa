@@ -72,7 +72,7 @@ dampa design is the core module of dampa used to generate probe sets
 
 #### Input/Output options
 - `-g, --input`: Either folder containing individual genome fasta files OR a single fasta file containing all genomes (files must end in .fna, .fa or .fasta) (required)
-- `--maxnonspandard`: maximum proportion of genome that can be non ATGC (0-1) (default: 0.01)
+- `--maxambigprop`: maximum proportion of genome that can be ambiguous IUPAC codes other than N (0-1) (default: 0.01)
 - `-o, --outputfolder`: path to output folder (default: current working directory)
 - `-p, --outputprefix`: prefix for all output files and folders (default: dampa_run)
 
